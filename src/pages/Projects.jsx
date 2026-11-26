@@ -87,6 +87,15 @@ export default function Projects() {
     load();
   }
 
+  // Script → Virtual：把剧本对白/角色/知识点一次性转换为可预演的 3D 虚拟制片草稿。
+  async function toVirtual(p) {
+    try {
+      const created = await api.projects.toVirtual(p.id);
+      setNotice(`已把「${p.name}」转换为虚拟制片项目。`);
+      nav(`/virtual/${created.id}`);
+    } catch (err) { setError(err.message); }
+  }
+
   async function pickFile(e) {
     const file = e.target.files?.[0];
     e.target.value = ''; // 允许再次选择同一个文件
@@ -237,7 +246,7 @@ export default function Projects() {
         <div className="empty">
           <div className="empty-icon"><FileText size={28} /></div>
           <h3>还没有项目</h3>
-          <p>点右上角「新建项目」，选 Script 写剧本，或选 Cinema 做短片。也可以直接导入 FDX 剧本。</p>
+          <p>点右上角「新建项目」，选 Script 写剧本、Cinema 做短片，或 Virtual 做 3D 科普虚拟制片。也可以直接导入 FDX 剧本。</p>
         </div>
       ) : (
         <div className="project-grid">
@@ -252,6 +261,11 @@ export default function Projects() {
               <button className="btn btn-ghost full" onClick={() => nav(p.type === 'virtual' ? `/virtual/${p.id}` : p.type === 'cinema' ? `/cinema/${p.id}` : `/edit/${p.id}`)}>
                 打开工作台 <ArrowRight size={15} />
               </button>
+              {p.type === 'script' && (
+                <button className="btn btn-ghost full sm" onClick={() => toVirtual(p)} title="把剧本对白与角色转为 3D 虚拟制片草稿">
+                  <Boxes size={14} /> 转为虚拟制片
+                </button>
+              )}
             </div>
           ))}
         </div>

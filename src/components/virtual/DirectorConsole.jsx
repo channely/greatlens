@@ -3,6 +3,7 @@ import {
   Camera, Users, Film, Lock, Unlock, ChevronRight, SlidersHorizontal,
   Sparkles, Boxes, Eye,
 } from 'lucide-react';
+import { buildRetimePatches } from './retime.js';
 
 const EXPRESSION_LABELS = {
   neutral: '平静', happy: '开心', curious: '好奇', surprised: '惊讶', serious: '严肃',
@@ -66,10 +67,10 @@ export default function DirectorConsole({ dsl, compiled, currentShot, onPatch, b
                   </select>
                 </label>
                 <label className="vp-field"><span>时长（秒）</span>
-                  <input type="number" min="0.1" max="60" step="0.5" value={src.durationSec}
-                    onChange={e => onPatch([{ op: 'set', targetId: src.id, path: 'durationSec', value: Number(e.target.value) }])} />
+                  <input type="number" min="1" max="60" step="0.5" value={src.durationSec}
+                    onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v) && v > 0) onPatch(buildRetimePatches(dsl, src.id, v)); }} />
                 </label>
-                <p className="muted small">提示：修改镜头时长需保持总时长与 DSL meta.durationSec 一致，否则校验会拦下。</p>
+                <p className="muted small">修改镜头时长会自动重排时间轴：后续镜头与对白平移、镜头内对白按比例缩放，总时长同步更新。</p>
               </div>
             );
           })()}

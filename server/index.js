@@ -32,6 +32,7 @@ import { bindAsset, unbindAsset, listProjectAssets } from './bindings.js';
 import { syncStatus, configureSync, pushSync, pullSync } from './sync.js';
 import { exportRender } from './export.js';
 import { convertScriptToCinema } from './toCinema.js';
+import { convertScriptToVirtual } from './toVirtual.js';
 import { parseAttachment, supportedExtensions } from './attachments.js';
 import { modelCatalog, normalizeResolution } from './models.js';
 import {
@@ -128,6 +129,12 @@ app.post('/api/projects/:id/to-cinema', wrap(async (req, res) => {
   res.status(201).json(converted);
 }));
 
+// Script → Virtual 一次性显式转换（生成可编辑的虚拟制片 DSL 草稿并预编译，源项目保持不变）。
+app.post('/api/projects/:id/to-virtual', wrap(async (req, res) => {
+  const converted = convertScriptToVirtual({ sourceId: req.params.id, name: req.body?.name || '' });
+  res.status(201).json(converted);
+}));
+
 app.post('/api/projects', (req, res) => {
   const { type = 'script', name = '未命名项目', template } = req.body || {};
   if (!['script', 'cinema', 'virtual'].includes(type)) return res.status(400).json({ error: 'invalid type' });
@@ -163,6 +170,9 @@ app.put('/api/projects/:id', wrap(async (req, res) => {
     delete patch.revision;
     delete patch.versionHash;
     delete patch.baseRevision;
+    // 项目类型不可通过通用 PUT 篡改：类型变更必须走显式转换（to-cinema / to-virtual），
+    // 否则会把 virtual/cinema 数据按新类型错误解释。其余字段（含 episodes）保持可正常保存。
+    delete patch.type;
     patch.updatedAt = new Date().toISOString();
 
     const after = { ...before, ...patch };
@@ -497,6 +507,9 @@ app.post('/api/import/fdx', wrap(async (req, res) => {
     const d = db.all();
     const p = d.projects.find(x => x.id === req.body.projectId);
     if (!p) return res.status(404).json({ error: '目标项目不存在' });
+    // 剧本 nodes 只能合并进 Script 项目；virtual 的事实来源是 DSL、cinema 是 reels，
+    // 向它们写 nodes 不会成为有效内容，直接拒绝避免产生脏数据。
+    if (p.type !== 'script') return res.status(422).json({ error: '剧本内容只能合并进 Script 项目' });
     const ep = p.episodes?.[0];
     if (!ep) return res.status(400).json({ error: '目标项目没有可写入的剧集' });
     ep.nodes = [...(ep.nodes || []), ...parsed.nodes];

@@ -67,6 +67,7 @@ export const api = {
     remove: (id) => req(`/projects/${id}`, { method: 'DELETE' }),
     addEpisode: (id, title) => req(`/projects/${id}/episodes`, jsonBody({ title })),
     toCinema: (id, name) => req(`/projects/${id}/to-cinema`, jsonBody({ name })),
+    toVirtual: (id, name) => req(`/projects/${id}/to-virtual`, jsonBody({ name })),
     export: (id, format) => req(`/export/${id}`, jsonBody({ format })),
 
     // 实体与生产管理层

@@ -19,12 +19,16 @@ export default function AssetPanel({ project, dsl, catalog, onRefresh, setError,
         purpose: 'virtual-background', targetKind: 'project', targetId: project.id,
         extraPrompt: bgNote, size: '1280*720',
       });
-      setNotice(`背景生成任务已提交（${r.taskId || 'task'}）。完成后请在素材页绑定到项目。`);
-      if (r.assets?.[0]?.id) {
-        await api.virtual.bindBackground(project.id, r.assets[0].id);
-        setNotice('静态背景已生成并绑定到项目。');
-        await onRefresh();
+      const assetId = r.assets?.[0]?.id;
+      if (assetId) {
+        await api.virtual.bindBackground(project.id, assetId);
+        setNotice('静态背景已生成并绑定到项目环境。');
+      } else {
+        setNotice('背景已生成，已加入下方列表。');
       }
+      // 立即刷新资产列表与项目，闭环——不用手动跑去素材页。
+      setAssets(await api.virtual.assets(project.id));
+      await onRefresh();
     } catch (e) { setError(e.message); } finally { setGenBg(false); }
   }
 

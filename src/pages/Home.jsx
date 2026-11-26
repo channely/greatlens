@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   Sparkles, ArrowRight, FileText, BookOpen, Images,
-  FolderOpen, BarChart3, FolderSync as CloudSync, Wand2, Github,
+  FolderOpen, BarChart3, FolderSync as CloudSync, Wand2, Github, Boxes,
 } from 'lucide-react';
 
 const features = [
@@ -26,6 +26,13 @@ const features = [
     title: '图像与视频',
     desc: '用百炼图像、视频模型把文字分镜变成可看的画面，生成记录自动进入素材库。',
     to: '/assets',
+  },
+  {
+    icon: Boxes,
+    label: 'Virtual Production',
+    title: '虚拟制片',
+    desc: '把一句话或剧本变成 3D 科普叙事：DSL 驱动场景与角色，多机位实时预演，一键导出成片。',
+    to: '/virtual',
   },
 ];
 
@@ -66,6 +73,10 @@ export default function Home() {
                 <Link to="/projects" className="prompt-chip"><FileText size={13} /> Screenplay</Link>
                 <Link to="/projects" className="prompt-chip"><BookOpen size={13} /> Novel</Link>
                 <Link to="/assets" className="prompt-chip"><Images size={13} /> AI Visuals</Link>
+                <button type="button" className="prompt-chip" title="用这句话创建 3D 虚拟制片项目"
+                  onClick={() => { try { if (draft.trim()) sessionStorage.setItem('gl:virtualSeed', draft.trim()); } catch {} nav('/virtual'); }}>
+                  <Boxes size={13} /> 虚拟制片
+                </button>
               </div>
               <button className="btn btn-primary" onClick={startCreating}><Wand2 size={15} /> 开始创作 <ArrowRight size={15} /></button>
             </div>
@@ -73,6 +84,7 @@ export default function Home() {
 
           <div className="home-shortcuts">
             <Link to="/projects"><FolderOpen size={13} /> 我的项目</Link>
+            <Link to="/virtual"><Boxes size={13} /> 虚拟制片</Link>
             <Link to="/assets"><Images size={13} /> 素材工作台</Link>
             <Link to="/usage"><BarChart3 size={13} /> 用量看板</Link>
             <Link to="/sync"><CloudSync size={13} /> 异地协作</Link>
