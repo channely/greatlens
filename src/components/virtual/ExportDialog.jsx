@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Download, X, Loader2, Check, Volume2, Subtitles, AlertTriangle, Play } from 'lucide-react';
 import { api } from '../../api.js';
 import { createBrowserRender, blobToBase64, recorderSupported } from './exportAdapter.js';
@@ -10,22 +10,38 @@ export default function ExportDialog({ project, compiled, dsl, playhead, setPlay
   const [progress, setProgress] = useState(0);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState(null);
-  const [voiceUrl, setVoiceUrl] = useState(null);
+  const [voiceTracks, setVoiceTracks] = useState([]);
 
   const total = compiled?.timeline?.totalSec || 30;
   const dialogue = compiled?.timeline?.dialogue || [];
   const shots = compiled?.timeline?.shots || [];
+  // dialogue 随 compiled 传入，打开对话框时已确定；用 ref 捕获最新值，
+  // 让 effect 只由 withVoice / project.id 触发，避免重复请求与 stale closure。
+  const dialogueRef = useRef(dialogue);
+  dialogueRef.current = dialogue;
 
   useEffect(() => {
-    // 预生成配音（用户手势已发生在打开对话框时）：逐角色 TTS 并拼成一条音轨。
-    if (!withVoice || !project || !dialogue.length) { setVoiceUrl(null); return; }
+    // 预生成配音（用户手势已发生在打开对话框时）：逐条对白 TTS，按各自 startSec 排布。
+    const lines = dialogueRef.current;
+    if (!withVoice || !project || !lines.length) { setVoiceTracks([]); return; }
+    let cancelled = false;
     (async () => {
       try {
-        const r = await api.virtual.voiceover(project.id, { lines: dialogue });
-        setVoiceUrl(r.url || null);
-      } catch { setVoiceUrl(null); }
+        const r = await api.virtual.voiceover(project.id, { lines });
+        const byId = new Map((r?.lines || []).map(l => [l.lineId, l]));
+        const tracks = lines
+          .map(d => {
+            const hit = byId.get(d.id);
+            return hit?.url ? { url: hit.url, startSec: d.startSec, characterId: d.characterId } : null;
+          })
+          .filter(Boolean);
+        if (!cancelled) setVoiceTracks(tracks);
+      } catch { if (!cancelled) setVoiceTracks([]); }
     })();
+    return () => { cancelled = true; };
   }, [withVoice, project?.id]);
+
+  const voiceReady = voiceTracks.length > 0;
 
   const dims = mode === '1080p' ? [1920, 1080] : mode === '480p' ? [854, 480] : [1280, 720];
 
@@ -49,7 +65,7 @@ export default function ExportDialog({ project, compiled, dsl, playhead, setPlay
         }
       };
       const { blob } = await createBrowserRender({
-        webglCanvas: canvas, dialogue, audioUrl: voiceUrl, width: dims[0], height: dims[1],
+        webglCanvas: canvas, dialogue, audioTracks: voiceTracks, width: dims[0], height: dims[1],
         fps: 30, burnSubtitles: burn, durationSec: total, onProgress: setProgress, onFrame,
       });
       // 录制完成后恢复首个镜头，保持导演台状态一致。
@@ -78,7 +94,7 @@ export default function ExportDialog({ project, compiled, dsl, playhead, setPlay
                 <option value="1080p">1080P（清晰、体积大）</option>
               </select></label>
             <label className="vp-check"><input type="checkbox" checked={burn} onChange={e => setBurn(e.target.checked)} disabled={busy} /><Subtitles size={14} /> 烧录字幕</label>
-            <label className="vp-check"><input type="checkbox" checked={withVoice} onChange={e => setWithVoice(e.target.checked)} disabled={busy} /><Volume2 size={14} /> AI 配音{voiceUrl ? '（已就绪）' : ''}</label>
+            <label className="vp-check"><input type="checkbox" checked={withVoice} onChange={e => setWithVoice(e.target.checked)} disabled={busy} /><Volume2 size={14} /> AI 配音{voiceReady ? '（已就绪）' : ''}</label>
           </div>
           <p className="muted small">浏览器同源导出：录制导演台当前场景 {dims[0]}×{dims[1]} / 30fps，时长 {total}s，输出 WebM。未来可无缝切换到服务端 headless 高分辨率渲染。</p>
 

@@ -60,10 +60,13 @@ function drawSubtitle(ctx, text, w, h) {
 
 /**
  * 录制导演台画布。
+ * @param {Object} opts
+ * @param {Array<{url: string, startSec: number}>} [opts.audioTracks=[]] 配音轨数组；startSec 为相对录制起点的秒偏移，缺失/非有限值按 0 处理。为空时回退到 audioUrl 单轨（startSec=0）。
+ * @param {string|null} [opts.audioUrl=null] 旧版单条配音 URL，仅为向后兼容保留；audioTracks 非空时忽略。
  * @returns {Promise<{blob: Blob, durationSec: number, mimeType: string}>}
  */
 export async function createBrowserRender({
-  webglCanvas, dialogue = [], audioUrl = null, width = 1280, height = 720,
+  webglCanvas, dialogue = [], audioTracks = [], audioUrl = null, width = 1280, height = 720,
   fps = 30, burnSubtitles = true, durationSec = 30, onProgress, onFrame,
 }) {
   if (!recorderSupported()) throw new Error('当前浏览器不支持 MediaRecorder/captureStream 导出，请换用 Chrome 或 Edge。');
@@ -82,17 +85,20 @@ export async function createBrowserRender({
   const stream = offscreen.captureStream(0);
   const videoTrack = stream.getVideoTracks()[0];
 
-  // Web Audio：混入配音轨（若有）。
-  let audioCtx = null, dest = null;
-  if (audioUrl) {
+  // Web Audio：混入配音轨（若有）。多轨按各自 startSec 排布；audioTracks 为空时回退旧版单轨 audioUrl。
+  let audioCtx = null, dest = null, decoded = [];
+  const tracks = (Array.isArray(audioTracks) && audioTracks.length)
+    ? audioTracks
+    : (audioUrl ? [{ url: audioUrl, startSec: 0 }] : []);
+  if (tracks.length) {
     try {
       audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       dest = audioCtx.createMediaStreamDestination();
-      const buf = await fetchAudioBuffer(audioUrl, audioCtx);
-      if (buf) {
-        const src = audioCtx.createBufferSource();
-        src.buffer = buf; src.connect(dest); src.start(0);
-      }
+      // 先并发 decode 全部音轨（此时不 src.start），避免串行等待拖慢录制起点。
+      decoded = await Promise.all(tracks.map(async tr => ({
+        buffer: await fetchAudioBuffer(tr?.url, audioCtx),
+        startSec: tr?.startSec,
+      })));
       dest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
     } catch { /* 配音失败不阻断画面导出 */ }
   }
@@ -105,6 +111,23 @@ export async function createBrowserRender({
     recorder.onstop = () => resolve(new Blob(chunks, { type: mimeType || 'video/webm' }));
     recorder.onerror = e => reject(e.error || new Error('录制失败'));
   });
+
+  // 音画共享同一零点：decode 已全部完成，此刻取 audioCtx.currentTime 作为音轨起点基准，
+  // 紧接 recorder.start() / performance.now()，startSec 即严格等于相对录制 t=0 的偏移，
+  // decode 耗时不会让音频超前。
+  if (audioCtx && dest && decoded.length) {
+    const audioBase = audioCtx.currentTime;
+    decoded.forEach(({ buffer, startSec }) => {
+      if (!buffer) return;
+      try {
+        const src = audioCtx.createBufferSource();
+        src.buffer = buffer;
+        src.connect(dest);
+        const offset = Number.isFinite(startSec) ? Math.max(0, startSec) : 0;
+        src.start(audioBase + offset);
+      } catch { /* 单条音轨失败不影响其余音轨与画面导出 */ }
+    });
+  }
 
   recorder.start(250);
   const startAt = performance.now();

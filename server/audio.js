@@ -11,10 +11,12 @@ import { synthesize as bailianSynthesize } from './audioProviders/bailian.js';
 
 const STUB = process.env.GL_STUB_MODELS === '1';
 const bad = (message, status = 422) => Object.assign(new Error(message), { status });
+// 精确放行三种场景；virtual-voiceover 为虚拟制片逐角色配音，直接走 generateAudio。
+const AUDIO_SCENES = ['roundtable', 'readthrough', 'virtual-voiceover'];
 
 export function planAudio(project, body = {}) {
   const scene = String(body.scene || 'readthrough');
-  if (!['roundtable', 'readthrough'].includes(scene)) throw bad('未知音频场景');
+  if (!AUDIO_SCENES.includes(scene)) throw bad('未知音频场景');
   const ep = (project.episodes || []).find(e => e.id === body.episodeId) || project.episodes?.[0];
 
   if (scene === 'roundtable') {
@@ -51,7 +53,7 @@ export function planAudio(project, body = {}) {
 
 export async function generateAudio(body = {}) {
   const scene = String(body.scene || 'readthrough');
-  if (!['roundtable', 'readthrough'].includes(scene)) throw bad('未知音频场景');
+  if (!AUDIO_SCENES.includes(scene)) throw bad('未知音频场景');
   const prompt = String(body.prompt || '').trim();
   if (!prompt) throw bad('音频文案不能为空');
   if (prompt.length > MAX_AUDIO_PROMPT_CHARS) throw bad(`音频文案最多 ${MAX_AUDIO_PROMPT_CHARS} 字符`);

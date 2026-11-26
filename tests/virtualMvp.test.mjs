@@ -78,10 +78,24 @@ test('MVP 端到端：DSL → 编译 → 知识状态 → 工作流 → 渲染�
   const retried = await api(`/virtual/${id}/workflow/${wf.body.id}/parse/retry`, { method: 'POST', body: JSON.stringify({}) });
   assert.equal(retried.body.steps[0].status, 'pending');
 
-  // 配音（stub）
+  // 配音（stub）：白名单必须放行 virtual-voiceover，每条对白拿到 url 而不是被 catch 吞成的 error
   const voice = await api(`/virtual/${id}/voiceover`, { method: 'POST', body: JSON.stringify({ lines: compile.body.timeline.dialogue }) });
   assert.equal(voice.status, 200);
   assert.ok(voice.body.count >= 1);
+  assert.ok(voice.body.lines.length > 0 && voice.body.lines.every(l => l.url && !l.error),
+    `配音不应出现「未知音频场景」: ${JSON.stringify(voice.body.lines)}`);
+  assert.ok(voice.body.url, '至少一条对白应有可用音轨 url');
+
+  // 直接命中 generateAudio 白名单边界：放行 virtual-voiceover，未知场景仍拒绝（stub 零扣费）
+  const direct = await api('/media/audio', {
+    method: 'POST', body: JSON.stringify({ scene: 'virtual-voiceover', prompt: '测试对白', projectId: id }),
+  });
+  assert.equal(direct.status, 200, JSON.stringify(direct.body));
+  assert.ok(direct.body.url);
+  const bogus = await api('/media/audio', {
+    method: 'POST', body: JSON.stringify({ scene: 'not-a-real-scene', prompt: '测试对白' }),
+  });
+  assert.equal(bogus.status, 422, '未知场景必须仍被拒绝');
 
   // 渲染 job → 浏览器回传成片（用极小 base64 模拟 WebM 字节）
   const render = await api(`/virtual/${id}/render`, { method: 'POST', body: JSON.stringify({ mode: 'browser', width: 1280, height: 720, fps: 30, durationSec: 30 }) });
